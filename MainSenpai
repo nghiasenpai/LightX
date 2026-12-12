@@ -1,5 +1,7 @@
 --[[
-    NGHIA SENPAI HUB v5.245 | Blox Fruits — FULL Sea 1 + Sea 2 + Sea 3 trong 1 file
+    NGHIA SENPAI HUB v5.247 | Blox Fruits — FULL Sea 1 + Sea 2 + Sea 3 trong 1 file
+    v5.247: thêm nút vào lại server đã lưu (lưu JobId server đang chơi, vào lại bằng đúng JobId)
+    v5.246: auto Law bay tới vị trí Law rồi đánh (bước di chuyển chắc chắn); thêm dòng thời gian server
     v5.245: Haki quan sát: bật một lần rồi giữ nguyên; chỉ nhấn lại khi bị tắt (không bật tắt liên tục)
     v5.244: Haki quan sát giữ bật liên tục: vừa tắt là nhấn lại (kiểm tra mỗi 1 giây, nhấn tối đa mỗi 2 giây)
     v5.243: tộc V3: đánh quái (Human boss) chỉ attack, Sea Beast mới xả chiêu; thêm auto bật Haki quan sát (nhấn phím đã đặt)
@@ -2700,6 +2702,7 @@ end
 local SH_REQ = (syn and syn.request) or (http and http.request) or http_request or (fluxus and fluxus.request) or request
 local SH_PLACE = game.PlaceId
 local SH_JOB = game.JobId
+pcall(function() if writefile then writefile("NSP_lastjob.txt", game.JobId) end end)
 local shVisited = { [SH_JOB] = true }
 local shTeleporting = false
 
@@ -3150,7 +3153,19 @@ Try("sea2", function()
         local target = (ro and ro:FindFirstChild("HumanoidRootPart") and ro.HumanoidRootPart.Position) or T.orderPos or Vector3.new(-6217.2, 28.0, -5053.1)
         if target and (getRoot().Position - target).Magnitude > 80 then
             SetStatus("Law: bay lại vị trí Law")
-            FlyTo(CFrame.new(target + Vector3.new(0, 20, 0)), Config.FarmSpeed)
+            local dest = target + Vector3.new(0, 20, 0)
+            for _ = 1, 6 do
+                local rl = getRoot()
+                if not rl or (rl.Position - dest).Magnitude <= 15 then break end
+                State.ManualFly = true
+                FlyTo(CFrame.new(dest), Config.FarmSpeed)
+                State.ManualFly = false
+                rl = getRoot()
+                if rl and (rl.Position - dest).Magnitude > 15 then
+                    local dir = (dest - rl.Position).Unit
+                    rl.CFrame = CFrame.new(rl.Position + dir * math.min(80, (dest - rl.Position).Magnitude))
+                end
+            end
             return true
         end
         if tick() - lastOrder > 2 then
@@ -7127,7 +7142,7 @@ New("TextLabel", { BackgroundTransparency = 1, Text = HUB_NAME:upper(), Font = T
     TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.new(0, 0, 0, 0), Size = UDim2.new(1, 0, 1, 0), Parent = TitleBar })
 local SeaLabel = New("TextLabel", { BackgroundTransparency = 1, Text = "", Font = Theme.Font, TextSize = 12, TextColor3 = Theme.Sub,
     TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -90, 0, 2), Size = UDim2.new(0, 80, 1, 0), Parent = TitleBar })
-task.spawn(function() while not State.Unloaded do SeaLabel.Text = "v5.245" task.wait(0.5) end end)
+task.spawn(function() while not State.Unloaded do SeaLabel.Text = "v5.247" task.wait(0.5) end end)
 
 local function TitleBtn(text, x, color)
     local b = New("TextButton", { BackgroundColor3 = Theme.Card, Text = text, Font = Theme.Bold, TextSize = 14, TextColor3 = Theme.Text, AutoButtonColor = false,
@@ -7412,6 +7427,7 @@ Try("ui_info", function()
     local iName, iUser, iId, iLevel = InfoRow(P, "Tên"), InfoRow(P, "Username"), InfoRow(P, "ID"), InfoRow(P, "Level / Beli")
     Section(P, "Sự kiện")
     local iLev, iElite, iMoon = InfoRow(P, "Leviathan"), InfoRow(P, "Elite Hunter"), InfoRow(P, "Trăng")
+    local iSrv = InfoRow(P, "Thời gian server")
     Section(P, "Hệ thống")
     local iSea, iPerf, iPlrs = InfoRow(P, "Team"), InfoRow(P, "FPS / Ping"), InfoRow(P, "Người trong server")
     local iQuest, iRaid = InfoRow(P, "Trạng thái nhận quest"), InfoRow(P, "Trạng thái Raid")
@@ -7436,6 +7452,7 @@ Try("ui_info", function()
                 iMoon(pct .. "%" .. (pct == 100 and " (trăng tròn)" or ""))
                 if pct == 100 and not evLastMoon and Config.NotifyMoon then SendWebhook("Trăng tròn", "Server này đang trăng tròn 100%") end
                 evLastMoon = pct == 100
+                iSrv(fmt(math.max(0, workspace.DistributedGameTime or 0)))
             end)
             task.wait(5)
         end
@@ -7971,6 +7988,14 @@ Try("ui_misc", function()
     Button(P, "  Sao chép ID server", Theme.Accent, CopyServerId)
     Input(P, "Nhập ID server", "ServerId")
     Button(P, "  Vào server theo ID đã nhập", Theme.Accent2, function() JoinServerId(Config.ServerId) end)
+    Button(P, "  Vào lại server đã lưu (JobId hiện tại)", Theme.Accent2, function()
+        local okF, saved = pcall(function() return readfile and readfile("NSP_lastjob.txt") end)
+        if okF and type(saved) == "string" and saved ~= "" then
+            JoinServerId(saved)
+        else
+            SetStatus("Chưa có server đã lưu")
+        end
+    end)
     Button(P, "  Vào server dưới 2 người", Theme.Accent2, JoinSmallServer)
     Button(P, "  Rejoin server", Theme.Warn, function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
     Button(P, "  Lưu cấu hình ngay", Theme.Accent2, function() SaveCfg(true) SetStatus("Đã lưu cấu hình") end)
